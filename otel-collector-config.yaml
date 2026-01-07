@@ -1,0 +1,51 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+exporters:
+  debug:
+    verbosity: detailed
+  otlphttp/loki:
+    endpoint: "http://loki:3100/otlp"
+    tls:
+      insecure: true
+  prometheusremotewrite:
+    endpoint: "http://prometheus:9090/api/v1/write"
+  prometheus:
+    endpoint: "0.0.0.0:8889"
+    enable_open_metrics: true
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+
+processors:
+  batch:
+
+  # Optional: keep transform if you want to copy severity/logLevel into resource attributes
+  transform:
+    log_statements:
+      - set(resource.attributes["logSeverityText"], log.severity_text)
+      - set(resource.attributes["logLevel"], log.attributes["logLevel"])
+      - set(log.attributes["log.context"], log.attributes["context"])
+      - set(log.attributes["class"], log.attributes["class"]) # Do not promote to resource.attributes
+      - set(log.attributes["method"], log.attributes["method"]) # Do not promote to resource.attributes
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp/tempo]
+    logs:
+      receivers: [otlp]
+      processors: [batch, transform]
+      exporters: [otlphttp/loki, debug]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheusremotewrite, prometheus]
